@@ -1,0 +1,345 @@
+// MINI SOCIAL MEDIA PLATFORM
+// Backend: Node.js + Express.js
+// Frontend: HTML + CSS + JavaScript
+// Database: In-Memory Arrays (Demo Purpose)
+
+// SAVE FILE AS: server.js
+
+// INSTALL:
+// npm init -y
+// npm install express body-parser express-session
+
+// RUN:
+// node server.js
+
+// OPEN:
+// http://localhost:3000
+
+const express = require("express");
+const bodyParser = require("body-parser");
+const session = require("express-session");
+
+const app = express();
+
+app.use(bodyParser.urlencoded({ extended: true }));
+app.use(express.static("public"));
+
+app.use(
+  session({
+    secret: "socialmedia_secret",
+    resave: false,
+    saveUninitialized: true,
+  })
+);
+
+// DATABASE (Temporary)
+let users = [];
+let posts = [];
+let comments = [];
+let follows = [];
+
+// HOME PAGE
+app.get("/", (req, res) => {
+  let html = `
+  <html>
+  <head>
+    <title>Mini Social Media</title>
+
+    <style>
+      body{
+        font-family:Arial;
+        background:#f0f2f5;
+        padding:20px;
+      }
+
+      .box{
+        background:white;
+        padding:15px;
+        margin-bottom:20px;
+        border-radius:10px;
+      }
+
+      button{
+        background:#1877f2;
+        color:white;
+        border:none;
+        padding:10px;
+        border-radius:5px;
+      }
+
+      textarea{
+        width:100%;
+        height:80px;
+      }
+
+      a{
+        margin-right:15px;
+      }
+    </style>
+  </head>
+
+  <body>
+
+  <h1>Mini Social Media Platform</h1>
+
+  <a href="/">Home</a>
+  <a href="/register">Register</a>
+  <a href="/login">Login</a>
+  <a href="/profile">Profile</a>
+
+  <hr>
+  `;
+
+  // CREATE POST
+  if (req.session.user) {
+    html += `
+      <div class="box">
+        <h3>Create Post</h3>
+
+        <form method="POST" action="/create-post">
+          <textarea name="content" required></textarea><br><br>
+
+          <button type="submit">Post</button>
+        </form>
+      </div>
+    `;
+  }
+
+  // SHOW POSTS
+  posts.reverse().forEach((post) => {
+    html += `
+      <div class="box">
+
+        <h3>${post.username}</h3>
+
+        <p>${post.content}</p>
+
+        <p>❤️ Likes: ${post.likes}</p>
+
+        <form method="POST" action="/like/${post.id}">
+          <button type="submit">Like</button>
+        </form>
+
+        <br>
+
+        <form method="POST" action="/comment/${post.id}">
+          <input type="text" name="comment" placeholder="Write comment" required>
+          <button type="submit">Comment</button>
+        </form>
+
+        <h4>Comments:</h4>
+    `;
+
+    comments
+      .filter((c) => c.postId == post.id)
+      .forEach((c) => {
+        html += `<p><b>${c.username}</b>: ${c.text}</p>`;
+      });
+
+    html += `</div>`;
+  });
+
+  html += `</body></html>`;
+
+  res.send(html);
+});
+
+// REGISTER PAGE
+app.get("/register", (req, res) => {
+  res.send(`
+  <html>
+  <body>
+
+    <h1>User Registration</h1>
+
+    <form method="POST" action="/register">
+
+      <input type="text" name="username"
+      placeholder="Username" required><br><br>
+
+      <input type="password" name="password"
+      placeholder="Password" required><br><br>
+
+      <button type="submit">Register</button>
+
+    </form>
+
+  </body>
+  </html>
+  `);
+});
+
+// REGISTER USER
+app.post("/register", (req, res) => {
+  const { username, password } = req.body;
+
+  users.push({
+    username,
+    password,
+  });
+
+  res.send(`
+    <h1>Registration Successful</h1>
+
+    <a href="/login">Login Now</a>
+  `);
+});
+
+// LOGIN PAGE
+app.get("/login", (req, res) => {
+  res.send(`
+  <html>
+  <body>
+
+    <h1>User Login</h1>
+
+    <form method="POST" action="/login">
+
+      <input type="text" name="username"
+      placeholder="Username" required><br><br>
+
+      <input type="password" name="password"
+      placeholder="Password" required><br><br>
+
+      <button type="submit">Login</button>
+
+    </form>
+
+  </body>
+  </html>
+  `);
+});
+
+// LOGIN USER
+app.post("/login", (req, res) => {
+  const { username, password } = req.body;
+
+  const user = users.find(
+    (u) => u.username === username && u.password === password
+  );
+
+  if (user) {
+    req.session.user = user;
+
+    res.send(`
+      <h1>Login Successful</h1>
+
+      <a href="/">Go Home</a>
+    `);
+  } else {
+    res.send(`
+      <h1>Invalid Username or Password</h1>
+
+      <a href="/login">Try Again</a>
+    `);
+  }
+});
+
+// PROFILE PAGE
+app.get("/profile", (req, res) => {
+  if (!req.session.user) {
+    return res.send(`
+      <h1>Please Login First</h1>
+    `);
+  }
+
+  const username = req.session.user.username;
+
+  const myPosts = posts.filter((p) => p.username === username);
+
+  const followers = follows.filter((f) => f.following === username).length;
+
+  let html = `
+    <html>
+    <body>
+
+      <h1>${username}'s Profile</h1>
+
+      <p>Followers: ${followers}</p>
+
+      <h2>My Posts</h2>
+  `;
+
+  myPosts.forEach((p) => {
+    html += `
+      <div>
+        <p>${p.content}</p>
+        <hr>
+      </div>
+    `;
+  });
+
+  html += `
+      <a href="/">Back Home</a>
+
+    </body>
+    </html>
+  `;
+
+  res.send(html);
+});
+
+// CREATE POST
+app.post("/create-post", (req, res) => {
+  if (!req.session.user) {
+    return res.send("Login Required");
+  }
+
+  posts.push({
+    id: posts.length + 1,
+    username: req.session.user.username,
+    content: req.body.content,
+    likes: 0,
+  });
+
+  res.redirect("/");
+});
+
+// LIKE POST
+app.post("/like/:id", (req, res) => {
+  const post = posts.find((p) => p.id == req.params.id);
+
+  if (post) {
+    post.likes++;
+  }
+
+  res.redirect("/");
+});
+
+// COMMENT ON POST
+app.post("/comment/:id", (req, res) => {
+  if (!req.session.user) {
+    return res.send("Login Required");
+  }
+
+  comments.push({
+    postId: req.params.id,
+    username: req.session.user.username,
+    text: req.body.comment,
+  });
+
+  res.redirect("/");
+});
+
+// FOLLOW USER
+app.get("/follow/:username", (req, res) => {
+  if (!req.session.user) {
+    return res.send("Login Required");
+  }
+
+  follows.push({
+    follower: req.session.user.username,
+    following: req.params.username,
+  });
+
+  res.send(`
+    <h1>Now Following ${req.params.username}</h1>
+
+    <a href="/">Back</a>
+  `);
+});
+
+// SERVER
+app.listen(3000, () => {
+  console.log("Server Running on http://localhost:3000");
+});
